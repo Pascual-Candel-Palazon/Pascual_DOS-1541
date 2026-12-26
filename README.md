@@ -30,6 +30,9 @@ disassembled):
 - BAM held in RAM (read once on open, flushed once on close).
 - Directory: entry creation, listing (`LOAD "$",8`), and chaining beyond a single
   sector (more than eight files).
+- The directory listing is byte for byte the one an original 1541 sends:
+  fixed-width lines, `*` before the type of an unclosed file, `<` after the
+  type of a locked one, and the disk name padding shown as spaces.
 - File LOAD and SAVE end to end over the bus, single and multi-sector.
 - Command and error channel (15) over the bus, by `OPEN 15,8,15,"..."` or
   `PRINT#15`: SCRATCH (several names and `*`/`?` wildcards), RENAME, NEW,
@@ -146,6 +149,9 @@ desensambladas):
 - BAM mantenida en RAM (se lee una vez al abrir, se vuelca una vez al cerrar).
 - Directorio: creacion de entradas, listado (`LOAD "$",8`) y encadenamiento mas
   alla de un solo sector (mas de ocho ficheros).
+- El listado del directorio es byte a byte el que manda una 1541 original:
+  lineas de ancho fijo, `*` delante del tipo de un fichero sin cerrar, `<`
+  detras del de uno protegido y el relleno del nombre del disco como espacios.
 - LOAD y SAVE de ficheros de extremo a extremo por el bus, de uno y de varios
   sectores.
 - Canal de comandos y errores (15) por el bus, con `OPEN 15,8,15,"..."` o

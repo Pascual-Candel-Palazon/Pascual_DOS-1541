@@ -31,10 +31,20 @@ def sh(cmd):
     if r.returncode != 0:
         raise SystemExit('fallo: %s\n%s\n%s' % (cmd, r.stdout, r.stderr))
 
+def load_labels(path):
+    out = {}
+    for line in open(path):
+        p = line.split()
+        if len(p) == 3 and p[0] == 'al':
+            out[p[2].lstrip('.')] = int(p[1], 16)
+    return out
+
 def main():
     os.makedirs(WORK, exist_ok=True)
     sh('ca65 -g -D SEEK_TEST -o %s/dos_seek.o %s/dos.s' % (WORK, SRC))
-    sh('ld65 -C %s/dos1541.cfg -o %s %s/dos_seek.o' % (SRC, TEST_BIN, WORK))
+    sh('ld65 -C %s/dos1541.cfg -Ln %s/dos_seek.lbl -o %s %s/dos_seek.o'
+       % (SRC, WORK, TEST_BIN, WORK))
+    lbl = load_labels(WORK + '/dos_seek.lbl')   # direcciones de este build, no fijas
     if not os.path.exists(DISK):
         sh('c1541 -format "prueba,01" d64 %s' % DISK)
         sh('c1541 %s -write %s/dos_seek.o objeto' % (DISK, WORK))
@@ -47,9 +57,9 @@ def main():
         time.sleep(9)
         m = ViceMonitor(PORT); m.connect()
         m.resume(); time.sleep(4)
-        mid = m.mem_get(0x0021, 0x0021, memspace=1)[0]   # want_sector: pista tras seek a 24
-        fin = m.mem_get(0x0017, 0x0017, memspace=1)[0]   # hdr_track: pista tras seek a 17
-        he = m.mem_get(0x0019, 0x0019, memspace=1)[0]
+        mid = m.mem_get(lbl['want_sector'], lbl['want_sector'], memspace=1)[0]  # pista tras seek a 24
+        fin = m.mem_get(lbl['hdr_track'], lbl['hdr_track'], memspace=1)[0]      # pista tras seek a 17
+        he = m.mem_get(lbl['hdr_error'], lbl['hdr_error'], memspace=1)[0]
         m.quit()
         print('seek hacia adentro a 24 -> pista %d' % mid)
         print('seek hacia afuera a 17 -> pista %d (hdr_error=$%02X)' % (fin, he))

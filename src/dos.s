@@ -216,6 +216,7 @@ list_y:      .res 1       ; Y preservado en list_put
 cur_lo:      .res 1       ; numero de bloques de la entrada (lo)
 cur_hi:      .res 1       ; numero de bloques de la entrada (hi)
 list_dig:    .res 1       ; temporal (digitos / longitud / tipo)
+list_type:   .res 1       ; byte de tipo de la entrada en curso (cierre, proteccion)
 
 ; --- canal de comandos por el bus ---
 cmd_pending: .res 1       ; $FF: comando recibido por el canal 15, pendiente
@@ -4678,21 +4679,31 @@ dir_make_listing_line:
 @nmend:
     lda #'"'
     jsr list_put
-    sty list_dig            ; relleno tras nombre = 17 - longitud (alinea el tipo)
-    lda #17
+    sty list_dig            ; relleno tras nombre = 16 - longitud (alinea el tipo)
+    lda #16
     sec
     sbc list_dig
     tax
+    beq @splat              ; nombre de 16: sin relleno
 @sp2:
     lda #' '
     jsr list_put
     dex
     bne @sp2
-    lda dir_slot            ; tipo: ftype_tab[(slot+2 & 7)*3], 3 letras
+@splat:
+    lda dir_slot            ; byte de tipo de la entrada
     clc
     adc #2
     tax
     lda DIR_BUF,x
+    sta list_type
+    lda #' '                ; columna previa al tipo: '*' si el fichero no
+    bit list_type           ; se cerro (bit 7 a 0)
+    bmi @cerrado
+    lda #'*'
+@cerrado:
+    jsr list_put
+    lda list_type           ; tipo: ftype_tab[(tipo & 7)*3], 3 letras
     and #$07
     sta list_dig
     asl a
@@ -4707,6 +4718,19 @@ dir_make_listing_line:
     iny
     cpy #3
     bne @ty
+    lda #' '                ; columna tras el tipo: '<' si esta protegido (bit 6)
+    bit list_type
+    bvc @libre
+    lda #'<'
+@libre:
+    jsr list_put
+    jsr ll_count_digits     ; relleno final: tantos espacios como digitos tiene
+    tax                     ; el numero de bloques (lineas de 30 bytes, como
+@sp3:                       ; la 1541 original)
+    lda #' '
+    jsr list_put
+    dex
+    bne @sp3
     lda #$00                ; fin de linea
     jsr list_put
     rts
@@ -4728,28 +4752,28 @@ dir_make_title_line:
     jsr list_put
     ldx #$00
 @nm:
-    lda BAM_BUF+144,x       ; nombre del disco
-    jsr list_put
+    lda BAM_BUF+144,x       ; nombre del disco ($90-$9F del BAM)
+    jsr list_a0
     inx
     cpx #16
     bne @nm
     lda #'"'
     jsr list_put
-    lda #' '
-    jsr list_put
-    lda BAM_BUF+162         ; ID del disco
-    jsr list_put
-    lda BAM_BUF+163
-    jsr list_put
-    lda #' '
-    jsr list_put
-    lda #'2'
-    jsr list_put
-    lda #'A'
-    jsr list_put
+@id:
+    lda BAM_BUF+145,x       ; $A1-$A6: relleno, ID, relleno y tipo de DOS
+    jsr list_a0
+    inx
+    cpx #22
+    bne @id
     lda #$00
     jsr list_put
     rts
+;  list_a0: como list_put, pero el relleno $A0 del BAM sale como espacio
+list_a0:
+    cmp #$A0
+    bne @p
+    lda #' '
+@p: jmp list_put
 
 ;  dir_make_free_line: genera la linea "BLOCKS FREE." con el numero de bloques
 ;  libres como numero de linea (recalculado del BAM con bam_total_free).
@@ -4835,7 +4859,7 @@ ftype_tab:
     .byte "REL"
 ; texto de la linea de cierre del listado de directorio
 free_text:
-    .byte "BLOCKS FREE.", 0
+    .byte "BLOCKS FREE.             ", 0   ; 13 espacios, como la 1541 original
 
 ; --- canal de estado: tabla de codigos y mensajes (subconjunto del DOS) ---
 ;     Codigos en decimal. El espacio inicial de algunos mensajes reproduce la

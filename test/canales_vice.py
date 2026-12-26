@@ -94,8 +94,9 @@ def main():
         'I': 'modo A sobre el USR cruzando bloque -> 00',
     }
     # Los registros se escriben con CHR$(13) explicito y ';' para que el fichero
-    # sea el mismo con cualquier anfitrion: el PRINT# de Pascuals-BASIC anade un
-    # LF tras el CR de fin de linea (el C64 original solo en ficheros >= 128).
+    # sea el mismo con cualquier anfitrion. (Hasta oct 2026 el PRINT# de
+    # Pascuals-BASIC anadia un LF tras el CR; ya solo lo hace con ficheros
+    # >= 128, como el C64.)
     for k in sorted(ESPERADO):
         check(nombres[k], res.get(k) == ESPERADO[k],
               'obtenido=%r esperado=%r' % (res.get(k), ESPERADO[k]))

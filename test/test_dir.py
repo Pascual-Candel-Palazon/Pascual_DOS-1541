@@ -153,8 +153,11 @@ def main():
     call_sub(mpu, mem, labels["dir_make_listing_line"])
     end = mem[labels["list_ptr"]] | (mem[labels["list_ptr"] + 1] << 8)
     got = bytes(mem[LIST_OUT + i] for i in range(end - LIST_OUT))
+    # formato de la 1541 original (caja negra en VICE): lineas de 30 bytes tras
+    # el enlace, columna '*' (sin cerrar) antes del tipo y '<' (protegido) tras
+    # el, y tantos espacios finales como digitos tiene el numero de bloques
     expected = (bytes([0x01, 0x01, 12, 0]) + b"  " + b'"' + b"GAME" + b'"' +
-                b" " * 13 + b"PRG" + bytes([0]))
+                b" " * 13 + b"PRG" + b" " + b"  " + bytes([0]))
     ok = (got == expected)
     print(f"[listado PRG GAME 12] {got!r} -> {'OK' if ok else 'FALLO'}")
     r.append(ok)
@@ -172,10 +175,30 @@ def main():
     end = mem[labels["list_ptr"]] | (mem[labels["list_ptr"] + 1] << 8)
     got2 = bytes(mem[LIST_OUT + i] for i in range(end - LIST_OUT))
     expected2 = (bytes([0x01, 0x01, 254, 0]) + b" " + b'"' + b"ABCDEFGHIJKLMNOP" +
-                 b'"' + b" " * 1 + b"SEQ" + bytes([0]))
+                 b'"' + b" " * 1 + b"SEQ" + b" " + b"   " + bytes([0]))
     ok = (got2 == expected2)
     print(f"[listado SEQ 16ch 254] {got2!r} -> {'OK' if ok else 'FALLO'}")
     r.append(ok)
+
+    # fichero sin cerrar (bit 7 a 0) y fichero protegido (bit 6): '*' y '<'
+    for tipo, nombre, marca_a, marca_d in ((0x01, "ABIERTO", b"*", b" "),
+                                           (0xC2, "PROTEGIDO", b" ", b"<")):
+        sec = build_dir_sector([
+            {"type": tipo, "track": 1, "sector": 0, "name": nombre, "blocks": 7},
+        ], link=(0, 0xFF))
+        load_dir(mem, sec)
+        mem[labels["list_ptr"]] = LIST_OUT & 0xFF
+        mem[labels["list_ptr"] + 1] = (LIST_OUT >> 8) & 0xFF
+        mem[labels["dir_slot"]] = 0
+        call_sub(mpu, mem, labels["dir_make_listing_line"])
+        end = mem[labels["list_ptr"]] | (mem[labels["list_ptr"] + 1] << 8)
+        got3 = bytes(mem[LIST_OUT + i] for i in range(end - LIST_OUT))
+        t3 = b"SEQ" if tipo & 7 == 1 else b"PRG"
+        exp3 = (bytes([0x01, 0x01, 7, 0]) + b"   " + b'"' + nombre.encode() + b'"' +
+                b" " * (16 - len(nombre)) + marca_a + t3 + marca_d + b" " + bytes([0]))
+        ok = (got3 == exp3 and len(got3) - 2 == 30)
+        print(f"[listado {nombre} tipo ${tipo:02X}] {got3!r} -> {'OK' if ok else 'FALLO'}")
+        r.append(ok)
 
     # titulo y linea de cierre del listado
     BAM_BUF = 0x0600
@@ -191,8 +214,9 @@ def main():
     call_sub(mpu, mem, labels["dir_make_title_line"])
     end = mem[labels["list_ptr"]] | (mem[labels["list_ptr"] + 1] << 8)
     title = bytes(mem[LIST_OUT + i] for i in range(end - LIST_OUT))
+    # el relleno $A0 del BAM sale como espacio, como en la 1541 original
     exp_title = (bytes([0x01, 0x01, 0x00, 0x00, 0x12, 0x22]) + b"TEST DISK" +
-                 bytes([0xA0]) * 7 + bytes([0x22, 0x20]) + b"1A" +
+                 b" " * 7 + bytes([0x22, 0x20]) + b"1A" +
                  bytes([0x20]) + b"2A" + bytes([0x00]))
     ok = (title == exp_title)
     print(f"[listado titulo] {title!r} -> {'OK' if ok else 'FALLO'}")
@@ -205,7 +229,7 @@ def main():
     end = mem[labels["list_ptr"]] | (mem[labels["list_ptr"] + 1] << 8)
     free = bytes(mem[LIST_OUT + i] for i in range(end - LIST_OUT))
     # disco recien formateado: 664 bloques libres = $0298
-    exp_free = (bytes([0x01, 0x01, 0x98, 0x02]) + b"BLOCKS FREE." +
+    exp_free = (bytes([0x01, 0x01, 0x98, 0x02]) + b"BLOCKS FREE." + b" " * 13 +
                 bytes([0x00, 0x00, 0x00]))
     ok = (free == exp_free)
     print(f"[listado cierre 664] {free!r} -> {'OK' if ok else 'FALLO'}")

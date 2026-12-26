@@ -220,4 +220,39 @@ Con la ROM anterior: 8 de 13 con el C64 libre y 5 de 13 con el original (el
 C64 se queda colgado en LOAD"X",9).
 
 Sigue fallando test/seek_vice.py (build de prueba con -D SEEK_TEST); falla
-igual con la ROM anterior, no lo causa este cambio.
+igual con la ROM anterior, no lo causa este cambio. (Resuelto el 26 dic 2026:
+era la prueba, ver la seccion siguiente.)
+
+----------------------------------------------------------------------------
+Pruebas con direcciones fijas y listado del directorio (26 dic 2026)
+----------------------------------------------------------------------------
+
+1. test/seek_vice.py leia want_sector, hdr_track y hdr_error en direcciones
+   fijas ($21, $17, $19) que ya no eran las suyas: las variables se habian
+   movido. La ROM hacia bien el SEEK. Ahora la prueba toma las direcciones
+   del fichero de etiquetas de ese mismo build (ld65 -Ln), como sector_vice
+   y write_vice: pista 24 y pista 17, OK.
+   test/disco_fisico_vice.py tenia el mismo defecto y pasaba por casualidad
+   (leia ceros: "cabecera pista=0 sector=0"); ahora lee las de verdad
+   (pista 19, sector 8 en la prueba).
+
+2. El listado del directorio se comparo byte a byte con el de la 1541
+   original como caja negra (LOAD"$",8 en VICE y volcado de la memoria del
+   C64), con un disco normal y otro con un fichero sin cerrar, uno protegido
+   y solo 16 bloques libres. Diferencias corregidas en disk_build_dir:
+   - el nombre del disco salia con el relleno $A0 del BAM; la 1541 lo manda
+     como espacios (tambien en el ID y el tipo de DOS, $A1-$A6 del BAM);
+   - las lineas de fichero son de ancho fijo (30 bytes tras el enlace):
+     tras el tipo van tantos espacios como digitos tiene el numero de
+     bloques, mas la columna de proteccion;
+   - '*' delante del tipo si el fichero no se cerro (bit 7 del tipo a 0) y
+     '<' detras si esta protegido (bit 6);
+   - "BLOCKS FREE." lleva 13 espacios detras.
+   Con los dos discos, el listado de esta ROM y el de la original son ya
+   identicos byte a byte. test/test_dir.py comprueba el formato nuevo, con
+   casos de fichero sin cerrar y protegido.
+
+3. Decision: el bucle @hold de iec_turnaround se queda. Lo hacia necesario un
+   fallo del KERNAL de Pascuals-BASIC (interrupciones activas en el cambio de
+   turno), ya corregido alli, pero no molesta y protege con cualquier otro
+   anfitrion que deje pasar una interrupcion en ese punto.

@@ -33,11 +33,21 @@ def sh(cmd):
     if r.returncode != 0:
         raise SystemExit('fallo: %s\n%s\n%s' % (cmd, r.stdout, r.stderr))
 
+def load_labels(path):
+    out = {}
+    for line in open(path):
+        p = line.split()
+        if len(p) == 3 and p[0] == 'al':
+            out[p[2].lstrip('.')] = int(p[1], 16)
+    return out
+
 def main():
     os.makedirs(WORK, exist_ok=True)
     # ensamblar el ROM de prueba con el hook de la capa fisica activado
     sh('ca65 -g -D PHYS_TEST -o %s/dos_test.o %s/dos.s' % (WORK, SRC))
-    sh('ld65 -C %s/dos1541.cfg -o %s %s/dos_test.o' % (SRC, TEST_BIN, WORK))
+    sh('ld65 -C %s/dos1541.cfg -Ln %s/dos_test.lbl -o %s %s/dos_test.o'
+       % (SRC, WORK, TEST_BIN, WORK))
+    lbl = load_labels(WORK + '/dos_test.lbl')   # direcciones de este build, no fijas
     # disco de prueba: formatear y escribir un fichero para que haya sectores con datos
     if not os.path.exists(DISK):
         sh('c1541 -format "prueba,01" d64 %s' % DISK)
@@ -51,10 +61,8 @@ def main():
         time.sleep(9)
         m = ViceMonitor(PORT); m.connect()
         m.resume(); time.sleep(2)
-        se = m.mem_get(0x001A, 0x001A, memspace=1)[0]
-        he = m.mem_get(0x0019, 0x0019, memspace=1)[0]
-        ht = m.mem_get(0x0017, 0x0017, memspace=1)[0]
-        hs = m.mem_get(0x0018, 0x0018, memspace=1)[0]
+        g = lambda n: m.mem_get(lbl[n], lbl[n], memspace=1)[0]
+        se, he, ht, hs = g('sync_error'), g('hdr_error'), g('hdr_track'), g('hdr_sector')
         dmark = m.mem_get(0x0400, 0x0400, memspace=1)[0]
         m.quit()
         print('sync_error=$%02X hdr_error=$%02X cabecera pista=%d sector=%d' % (se, he, ht, hs))

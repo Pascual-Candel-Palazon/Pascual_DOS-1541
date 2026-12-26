@@ -65,6 +65,7 @@ class Controller:
         self.rx = []          # bytes recibidos cuando el host actua de listener
         self.rx_eoi = False   # el ultimo byte recibido llevaba EOI
         self.trace = []       # (ticks_esperando_clk, valor, eoi) por byte
+        self.nobody = None    # resultado de la ultima operacion "absent"
 
     def tick(self): next(self.gen)
 
@@ -174,6 +175,18 @@ class Controller:
                 b.ctrl_clk = 0
                 b.ctrl_data = 1
                 yield from self._dwell()
+            elif kind == "absent":
+                # el host va a mandar otro byte bajo ATN (la secundaria): suelta
+                # CLK y mira si alguien sujeta DATA. Nadie = unidad no presente.
+                # Una unidad no direccionada no debe sujetarla.
+                b.ctrl_clk = 0
+                held = 0
+                for _ in range(200):
+                    yield
+                    held += 1 if b.dev_data else 0
+                self.nobody = held == 0
+                b.ctrl_clk = 1
+                yield from self._dwell()
             elif kind == "recv_eoi":
                 while True:
                     yield from self._recv_byte()
@@ -243,6 +256,7 @@ def run_case(name, script, expect, entry=None, preload=None):
     if "data_buf" in expect:  ok &= buf == expect["data_buf"]
     if "rx" in expect:        ok &= ctrl.rx == expect["rx"]
     if "rx_eoi" in expect:    ok &= ctrl.rx_eoi == expect["rx_eoi"]
+    if "nobody" in expect:    ok &= ctrl.nobody == expect["nobody"]
 
     extra = ""
     if "data_buf" in expect:
@@ -262,9 +276,18 @@ def main():
     r.append(run_case("LISTEN dev8 + canal 2",
         [("cmd", LISTEN | 8), ("cmd", SECONDARY | 2), ("unatn",)],
         {"listening": True, "talking": False, "sa": 2}))
-    r.append(run_case("LISTEN dev9 (ajeno)",
-        [("cmd", LISTEN | 9), ("cmd", SECONDARY | 2), ("unatn",)],
-        {"listening": False, "talking": False}))
+    # LISTEN para otra unidad: esta suelta DATA y no acusa la secundaria, asi el
+    # host ve que la unidad 9 no existe (como con la 1541 original).
+    r.append(run_case("LISTEN dev9 (ajeno): suelta DATA antes de la secundaria",
+        [("cmd", LISTEN | 9), ("absent",), ("unatn",)],
+        {"listening": False, "talking": False, "nobody": True}))
+    r.append(run_case("LISTEN dev9 y despues LISTEN dev8 + canal 2",
+        [("cmd", LISTEN | 9), ("absent",), ("unatn",),
+         ("reatn",), ("cmd", LISTEN | 8), ("cmd", SECONDARY | 2), ("unatn",)],
+        {"listening": True, "talking": False, "sa": 2}))
+    r.append(run_case("LISTEN dev8: sigue sujetando DATA para la secundaria",
+        [("cmd", LISTEN | 8), ("absent",), ("cmd", SECONDARY | 2), ("unatn",)],
+        {"listening": True, "sa": 2, "nobody": False}))
     r.append(run_case("LISTEN dev8 + UNLISTEN",
         [("cmd", LISTEN | 8), ("cmd", UNLISTEN), ("unatn",)],
         {"listening": False}))

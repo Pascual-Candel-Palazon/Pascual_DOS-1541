@@ -268,7 +268,17 @@ reset:
     sta VIA1_DDRA
     sta VIA1_PB
 
-    lda #8
+    ; numero de unidad: 8 + puentes de seleccion en VIA1 PB5/PB6 (entradas;
+    ; hardware publico de la 1541: cortar los puentes da 9, 10 u 11)
+    lda VIA1_PB
+    and #%01100000
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    clc
+    adc #8
     sta iec_dev
     lda #$00
     sta iec_state
@@ -880,7 +890,7 @@ iec_atn:
     lda iec_cmd
     and #$1F
     cmp iec_dev
-    bne @cmdloop
+    bne @ignore                 ; LISTEN para otra unidad
     lda iec_state
     ora #ST_LISTEN
     sta iec_state
@@ -891,11 +901,32 @@ iec_atn:
     lda iec_cmd
     and #$1F
     cmp iec_dev
-    bne @cmdloop
+    beq @talk_mine
+    lda iec_state               ; TALK para otra unidad: solo hay un emisor
+    and #ST_TALK_CLR
+    sta iec_state
+    jmp @ignore
+@talk_mine:
     lda iec_state
     ora #ST_TALK
     sta iec_state
     jmp @cmdloop
+
+    ; LISTEN o TALK para otra unidad: el resto de esta secuencia de ATN (la
+    ; secundaria) no es para esta. Se suelta DATA y se espera a que se libere
+    ; ATN sin acusar mas bytes. ATNA sigue a 1, asi que el hardware tampoco
+    ; baja la linea. Si esta unidad sujetara DATA, el host veria un oyente en la
+    ; secundaria y no detectaria que la unidad direccionada no existe (con el
+    ; KERNAL del C64, OPEN sin ?DEVICE NOT PRESENT y LOAD esperando para
+    ; siempre). La 1541 original se comporta asi (comparada como caja negra).
+@ignore:
+    lda VIA1_PB
+    and #DATA_OUT_CLR
+    sta VIA1_PB
+@ig_wait:
+    lda VIA1_PB
+    bmi @ig_wait                ; bit7 = ATN asertado
+    jmp @done
 
 @secondary:
     lda iec_state

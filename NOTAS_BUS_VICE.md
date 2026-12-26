@@ -190,3 +190,34 @@ Pendiente: C64 original + esta 1541 con la unidad 9 ausente. OPEN1,9,15,"I"
 deja ST=-128 pero no muestra el error, y LOAD"X",9 sigue esperando mas de dos
 minutos. Con la 1541 original el mismo C64 responde al instante, asi que queda
 otra diferencia de esta unidad en el bus cuando el comando es para otra.
+(Resuelto el 26 dic 2026, ver la seccion siguiente.)
+
+----------------------------------------------------------------------------
+LISTEN/TALK para otra unidad y numero de unidad (26 dic 2026)
+----------------------------------------------------------------------------
+
+1. La unidad seguia acusando los bytes de ATN despues de un LISTEN o un TALK
+   para otra unidad. El host decide si la unidad direccionada existe al mandar
+   la secundaria: si nadie sujeta DATA, no hay nadie. Como esta unidad la
+   sujetaba, el KERNAL original daba la secundaria por recibida, no mostraba
+   ?DEVICE NOT PRESENT en OPEN y en LOAD pasaba a TALK y se quedaba esperando.
+   Ahora, tras un LISTEN o TALK para otra unidad, suelta DATA (con ATNA a 1 el
+   hardware tampoco la baja) y espera a que se libere ATN sin acusar mas bytes.
+   Un TALK para otra unidad ademas le quita el papel de emisora. Con el C64
+   original: OPEN, LOAD y SAVE a la 9 ausente dan ?DEVICE NOT PRESENT al
+   momento, igual que con la 1541 original (comparada como caja negra).
+
+2. El numero de unidad era siempre 8. Con dos unidades en el bus contestaban
+   las dos a la 8 (directorio mezclado) y la 9 no existia. Ahora se lee de
+   los puentes de seleccion (VIA1 PB5/PB6, hardware publico de la 1541):
+   8 + valor de los puentes.
+
+Pruebas: test/test_iec.py (py65: la unidad suelta DATA antes de la secundaria
+ajena y sigue respondiendo a la suya) y test/unidades_vice.py (VICE: unidades
+8 y 9 con esta ROM, SAVE/LOAD/LOAD"$" en cada una, unidades 9 y 10 ausentes).
+unidades_vice pasa 13 de 13 con el C64 libre y con el original (C64_ROMS).
+Con la ROM anterior: 8 de 13 con el C64 libre y 5 de 13 con el original (el
+C64 se queda colgado en LOAD"X",9).
+
+Sigue fallando test/seek_vice.py (build de prueba con -D SEEK_TEST); falla
+igual con la ROM anterior, no lo causa este cambio.

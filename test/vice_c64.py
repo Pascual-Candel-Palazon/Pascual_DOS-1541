@@ -46,13 +46,14 @@ def host_roms():
 class C64:
     """Un C64 con la unidad 8 corriendo dos.bin sobre la imagen `disk`."""
 
-    def __init__(self, work, disk, port=6580, rom=None):
+    def __init__(self, work, disk, port=6580, rom=None, mas=None):
         self.work = work
         rom = rom or os.path.join(ROOT, 'dos.bin')
         extra = host_roms() + ['-dos1541', rom,
                  '-drive8type', '1541', '-drive8truedrive']
         if disk:                        # sin disco: unidad vacia
             extra += ['-8', disk]
+        extra += mas or []              # p. ej. una segunda unidad
         self.proc = launch_x64sc(work, port=port, extra=extra,
                                  logpath=os.path.join(work, 'vice.log'))
         time.sleep(6)

@@ -22,6 +22,7 @@ test: dos.bin
 	python3 test/test_chan.py
 	python3 test/test_hdr_retry_nosync.py
 	python3 test/test_cur_track_preserved.py
+	python3 test/test_pcr_reset.py	
 	python3 test/test_vice_ref.py
 
 clean:

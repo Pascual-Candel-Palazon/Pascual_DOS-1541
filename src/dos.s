@@ -262,6 +262,14 @@ reset:
     sta VIA2_PA
     sta VIA2_DDRA
     sta VIA2_PB
+    ; PCR de la VIA2 en modo lectura desde el arranque (CB2 alto = cabeza en
+    ; lectura, CA2 alto = SOE: byte listo pone V). El reset de la VIA lo deja
+    ; a 0 (CB2 y CA2 como entradas), y hasta la primera escritura de disco,
+    ; que lo restaura a PCR_READ al acabar, el modo de la cabeza y SOE
+    ; quedaban sin definir. En VICE funcionaba igual; en otros emuladores no
+    ; tiene por que (issue #5 de Pascuals-BASIC, VirtualC64).
+    lda #PCR_READ
+    sta VIA2_PCR
 
     lda #VIA1_DDRB_INIT
     sta VIA1_DDRB

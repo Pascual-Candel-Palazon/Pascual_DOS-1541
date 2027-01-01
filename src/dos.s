@@ -31,6 +31,7 @@ VIA2_PB   = $1C00
 VIA2_PA   = $1C01
 VIA2_DDRB = $1C02
 VIA2_DDRA = $1C03
+VIA2_ACR  = $1C0B         ; Auxiliary Control Register de VIA2
 VIA2_PCR  = $1C0C         ; Peripheral Control Register de VIA2
 
 ; PCR: CB2 (bits 7-5) = modo de cabeza (110 escritura, 111 lectura);
@@ -270,6 +271,15 @@ reset:
     ; tiene por que (issue #5 de Pascuals-BASIC, VirtualC64).
     lda #PCR_READ
     sta VIA2_PCR
+    ; ACR bit 0: latch del puerto A en el flanco activo de CA1. BYTE READY
+    ; llega a CA1 y a SO (esquema publico de la 1541, hoja de datos del
+    ; 6522), asi que VIA2_PA conserva el byte completo aunque el registro de
+    ; desplazamiento siga avanzando antes del LDA. Los temporizadores y el
+    ; registro de desplazamiento de la VIA2 no se usan (resto del ACR a 0).
+    ; Lo propuso CrispStrobe en su fork (github.com/CrispStrobe/
+    ; Pascual_DOS-1541) para VirtualC64.
+    lda #$01
+    sta VIA2_ACR
 
     lda #VIA1_DDRB_INIT
     sta VIA1_DDRB
@@ -4919,6 +4929,17 @@ msg_nochannel: .byte "NO CHANNEL", 0
 msg_illegal:   .byte "ILLEGAL TRACK OR SECTOR", 0
 msg_dosid:     .byte "PASCUAL DOS 1541", 0
 msg_generic:   .byte "ERROR", 0
+
+; Bloque de identificacion de la ROM en una posicion fija (formato estable,
+; README "Identifying the ROM"): en $FFE0 (desplazamiento $3FE0 de dos.bin)
+; "PDOS", la version en ASCII y un 0. La version es la fecha de publicacion,
+; AAAA.MM.DD, a mano en cada release (como PBAS/PKRN en Pascuals-BASIC).
+; Los emuladores reconocen asi cualquier version. Ningun codigo lee ni llama
+; a estos bytes. Lo propuso CrispStrobe en su fork.
+.define DOS_VERSION "2027.01.01"
+.assert .strlen(DOS_VERSION) <= 21, error, "DOS_VERSION: mas de 21 caracteres"
+.segment "ROMID"
+    .byte "PDOS", DOS_VERSION, 0
 
 .segment "VECTORS"
     .word nmi
